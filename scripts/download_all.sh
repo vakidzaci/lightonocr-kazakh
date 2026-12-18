@@ -5,6 +5,7 @@
 # Approx. totals with defaults: ~46 GB downloaded (mostly streamed), ~27 GB left on disk, 30-90 min.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/env.sh   # finds the Python that has PyTorch
 mkdir -p data/.done
 
 step() {  # step <name> <command...>

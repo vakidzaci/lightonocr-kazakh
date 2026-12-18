@@ -8,6 +8,7 @@
 #           CUDA_VISIBLE_DEVICES=1 bash scripts/run_all.sh <other config>, started once the first has begun training)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/env.sh   # finds the Python that has PyTorch
 export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
 echo "==> $CONFIG on GPU $CUDA_VISIBLE_DEVICES"
 CONFIG=${1:-configs/train_lora.yaml}

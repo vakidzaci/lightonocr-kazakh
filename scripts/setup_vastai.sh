@@ -3,6 +3,7 @@
 #   bash scripts/setup_vastai.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/env.sh   # finds the Python that has PyTorch
 
 echo "==> system packages (fonts that cover Kazakh letters, tmux)"
 if command -v apt-get >/dev/null 2>&1; then
