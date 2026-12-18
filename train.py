@@ -117,6 +117,10 @@ def main() -> None:
         # compute_loss calls the model internals directly (to skip image-token logits), which bypasses the DDP
         # wrapper; a 1B model trains fine on one GPU. Use CUDA_VISIBLE_DEVICES=0 on multi-GPU machines.
         raise SystemExit("multi-GPU training is not supported - run with a single GPU")
+    if torch.cuda.device_count() > 1:
+        # plain `python train.py` with several GPUs visible: Trainer would wrap the model in DataParallel and
+        # multiply the batch size by the GPU count, while compute_loss bypasses the wrapper
+        raise SystemExit(f"{torch.cuda.device_count()} GPUs visible - pick one: CUDA_VISIBLE_DEVICES=0 python train.py ...")
 
     cfg = yaml.safe_load(Path(args.config).read_text())
     t = cfg["training"]

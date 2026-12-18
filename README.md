@@ -57,7 +57,8 @@ Measured memory for planning: image encoder ≈0.4 GB for 1 page, 1.1 GB for 2 (
 | Full fine-tune (`configs/train_full.yaml`) | 1× **A100 80 GB** or H100 80 GB | 150 GB |
 
 Pick a host with fast internet (≥ 500 Mbps): ~46 GB of data is downloaded (mostly streamed). Use **one GPU** - the
-model has only 1B parameters, and multi-GPU training is not supported (on a multi-GPU box: `export CUDA_VISIBLE_DEVICES=0`).
+model has only 1B parameters, and multi-GPU training is not supported. `run_all.sh` uses GPU 0 unless
+`CUDA_VISIBLE_DEVICES` says otherwise, so on a 2-GPU box a second run can go on the other GPU (see below).
 
 **2. Set up and run** (inside `tmux`, so it survives SSH disconnects)
 
@@ -69,6 +70,14 @@ export HF_TOKEN=hf_...                       # optional: only needed to push mod
 tmux new -s ocr
 EVAL_LIMIT=100 bash scripts/run_all.sh configs/train_lora_v3_pilot.yaml 2>&1 | tee -a pilot.log   # is it working?
 bash scripts/run_all.sh configs/train_lora_v3.yaml 2>&1 | tee -a run.log                          # the real run
+```
+
+On a 2-GPU box, the full run can go on the second GPU while the pilot trains (stop it if the pilot fails). Start it
+once the pilot has reached training, so the two don't download and generate the same data at once:
+
+```bash
+tmux new -s full
+CUDA_VISIBLE_DEVICES=1 bash scripts/run_all.sh configs/train_lora_v3.yaml 2>&1 | tee -a run.log
 ```
 
 `run_all.sh` = download data → generate synthetic data → evaluate the base model → train → evaluate → merge LoRA →

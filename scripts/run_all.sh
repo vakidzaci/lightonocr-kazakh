@@ -3,9 +3,13 @@
 # are skipped and training resumes from its last checkpoint. Run it inside tmux so it survives disconnects:
 #   tmux new -s ocr "bash scripts/run_all.sh configs/train_lora.yaml 2>&1 | tee -a run.log"
 # Env vars: SYN_LINES (default 40000), SYN_PAGES (10000), EVAL_LIMIT (300 samples per test set),
-#           GEN_WORKERS (generator processes; default: usable CPUs - 1)
+#           GEN_WORKERS (generator processes; default: usable CPUs - 1),
+#           CUDA_VISIBLE_DEVICES (default 0: training uses one GPU. On a 2-GPU box a second run can use the other:
+#           CUDA_VISIBLE_DEVICES=1 bash scripts/run_all.sh <other config>, started once the first has begun training)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
+echo "==> $CONFIG on GPU $CUDA_VISIBLE_DEVICES"
 CONFIG=${1:-configs/train_lora.yaml}
 cfg() { python -c "import yaml; print(yaml.safe_load(open('$CONFIG'))$1)"; }
 BASE=$(cfg "['model_name']"); OUT=$(cfg "['output_dir']"); MODE=$(cfg "['mode']"); RUN=$(basename "$OUT")
