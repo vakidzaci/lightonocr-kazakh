@@ -1,0 +1,55 @@
+# Full LoRA run on LightOnOCR-3-1B, Kazakh + Russian + English. Run train_lora_v3_pilot.yaml first.
+# One 24 GB GPU (RTX 4090 / 3090 / A5000 / L4); faster on a 32 GB RTX 5090 or an A100.
+#
+# Mix: ~140k samples. Russian/English: ~20% of all samples and ~30% of full pages (the v2 run had ~3%).
+# Kazakh word/line crops are capped (darmm hard 40k, clean 15k) so they don't drown the other languages.
+
+model_name: lightonai/LightOnOCR-3-1B        # v3 has no -base release; same architecture as LightOnOCR-2-1B
+output_dir: outputs/lora-v3
+mode: lora
+model_dtype: bfloat16
+
+lora:
+  r: 32
+  alpha: 64
+  dropout: 0.05
+  train_projector: true
+
+data:
+  max_length: 6144             # a page is ~2,150-2,370 image tokens; 4096 cut off ~25% of DocAtlas Russian pages
+                               # (over ~3,000 chars) before their end. +~0.5 GB at batch 4 (decoder: 1024 x 28 layers)
+  train:
+    - {manifest: data/train/synthetic/manifest.jsonl}                  # 40k lines + 10k pages, kk/ru/en (see generator/)
+    - {manifest: data/train/darmm/hard.jsonl, max_samples: 40000}      # degraded Kazakh word/line crops
+    - {manifest: data/train/darmm/clean.jsonl, max_samples: 15000}     # clean Kazakh word/line crops
+    - {manifest: data/train/darmm/page.jsonl}                          # ~11k Kazakh pages
+    - {manifest: data/train/turkicocr/manifest.jsonl, max_samples: 20000}   # Kazakh/bilingual official documents
+    - {manifest: data/train/docatlas/manifest.jsonl}                   # ~10k real ru/en pages (clean + noisy copies)
+    - {manifest: data/train/custom/manifest.jsonl, repeat: 3, optional: true}
+  val:
+    - {manifest: data/val/synthetic/manifest.jsonl, max_samples: 200}
+    - {manifest: data/val/darmm/page.jsonl, max_samples: 100}
+    - {manifest: data/val/turkicocr/manifest.jsonl, max_samples: 100, optional: true}
+
+training:
+  epochs: 1
+  batch_size: 4
+  grad_accum: 4                # effective batch 16
+  lr: 1.0e-4
+  scheduler: cosine
+  warmup: 0.03
+  weight_decay: 0.0
+  bf16: true
+  gradient_checkpointing: true
+  logging_steps: 10
+  eval_steps: 500
+  save_steps: 500
+  save_total_limit: 3
+  num_workers: 8
+  seed: 42
+  report_to: tensorboard
+
+hub:
+  push: false
+  repo_id: null                # e.g. your-name/LightOnOCR-3-1B-kazakh (a new repo: don't overwrite the v2 pilot)
+  private: true

@@ -2,7 +2,7 @@
 # Download and prepare all datasets. Safe to re-run: finished steps are skipped (markers in data/.done/).
 #   bash scripts/download_all.sh
 # Env vars: TURKIC_CONFIG=tiny|medium|large (default medium), DARMM_MAX_CLEAN (default 40000)
-# Approx. totals with defaults: ~45 GB downloaded (mostly streamed), ~25 GB left on disk, 30-90 min.
+# Approx. totals with defaults: ~46 GB downloaded (mostly streamed), ~27 GB left on disk, 30-90 min.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p data/.done
@@ -15,7 +15,9 @@ step() {  # step <name> <command...>
   touch "data/.done/$name"
 }
 
-step wikipedia  python data_scripts/download_wikipedia_kk.py
+step wikipedia  python data_scripts/download_wikipedia.py
+step wikipedia_ru python data_scripts/download_wikipedia.py --lang ru
+step wikipedia_en python data_scripts/download_wikipedia.py --lang en
 step darmm      python data_scripts/download_darmm.py --splits train,validation,test --max-clean "${DARMM_MAX_CLEAN:-40000}"
 step turkicocr  python data_scripts/download_turkicocr.py --config "${TURKIC_CONFIG:-medium}" --splits train,validation,test
 step docatlas   python data_scripts/download_docatlas.py --langs ru,en --max-per-lang 3000 --test-per-lang 100

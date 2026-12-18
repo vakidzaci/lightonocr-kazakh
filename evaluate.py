@@ -11,6 +11,8 @@ Reading probes (python -m generator.generate --probe) show whether the model rea
                     (per misspelled word: copied_misspelling - want high; restored_correct_spelling = silently
                     "fixed" back to proper Kazakh - want ~0)
   probe_made_up     made-up words: no word to guess, Kazakh-letter recall here = pure reading ability
+  probe_russian     Russian text and document details: kz-added (Kazakh letters written where the page has
+                    none, e.g. тенге -> теңге) should stay ~0; watch it on docatlas_ru too
 
 Generation is greedy. To stop runaway repetition loops from dominating, generation is capped at
 2x the reference length (+64 tokens); runs that hit the cap are reported as runaway_generations.
@@ -75,8 +77,8 @@ def main() -> None:
         extra = (f"  misspellings copied={res['copied_misspelling']:.0%} restored={res['restored_correct_spelling']:.0%}"
                  if "copied_misspelling" in res else "")
         print(f"{name:<22} n={res['samples']:<4} CER={res['cer']:6.2%}  WER={res['wer']:6.2%}  "
-              f"kz-letters={kz}  exact={res['exact_match']:.0%}  runaways={res['runaway_generations']}{extra}",
-              flush=True)
+              f"kz-letters={kz}  kz-added/1k={res['kazakh_letters_added_per_1k_chars']:.1f}  "
+              f"exact={res['exact_match']:.0%}  runaways={res['runaway_generations']}{extra}", flush=True)
 
     meta = {"model": args.model, "adapter": args.adapter, "limit": args.limit}
     (out / "results.json").write_text(json.dumps({"meta": meta, "results": results}, ensure_ascii=False, indent=2))

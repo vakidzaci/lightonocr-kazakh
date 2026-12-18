@@ -2,6 +2,14 @@
 
 Real documents rendered from native DOCX files, with exact (not model-generated) Markdown targets. Mixed into
 training so the model keeps its Russian/English skills while learning Kazakh (catastrophic-forgetting guard).
+The dataset has only ~2,700 pages per language, so the defaults take all of them.
+
+Two changes to the dataset as published:
+  * Targets: Markdown-escaped underscores (\\_) become plain ones. The pilot fine-tune learned the escaped form
+    from here and then looped on signature blanks ("Руководитель \\_\\_\\_..." up to the token cap); the base
+    model writes plain underscores.
+  * Images are clean renders, unlike real scans. Each training page also gets a copy with scan noise
+    (generator.render.degrade, medium or hard), so --noisy-copies 1.0 doubles the training pages.
 
 The full dataset is 72 GB with all languages mixed in every shard, so instead of downloading it we page through
 the Hugging Face dataset-viewer API, which can filter by language, and fetch only the matching images.
@@ -14,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 import time
 import urllib.parse
@@ -23,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from kzocr.common import DATA_DIR, write_jsonl  # noqa: E402
+from kzocr.common import DATA_DIR, load_image, write_jsonl  # noqa: E402
 
 API = "https://datasets-server.huggingface.co/filter"
 DATASET = "ahmedheakl/docatlas_instruct"
@@ -59,6 +68,7 @@ def main() -> None:
     ap.add_argument("--max-per-lang", type=int, default=3000, help="train pages per language")
     ap.add_argument("--test-per-lang", type=int, default=100, help="held-out pages per language")
     ap.add_argument("--max-chars", type=int, default=6000, help="skip very long pages")
+    ap.add_argument("--noisy-copies", type=float, default=1.0, help="share of training pages that also get a noisy copy")
     args = ap.parse_args()
 
     train_dir = DATA_DIR / "train" / "docatlas"
@@ -85,7 +95,8 @@ def main() -> None:
                 is_test = kept < args.test_per_lang  # the first pages of each language are held out
                 base = test_dir if is_test else train_dir
                 rel = f"images/{lang}_{x['id']}.jpg"
-                rec = {"image": rel, "text": x["markdown"], "kind": "page", "source": "docatlas", "lang": lang}
+                text = x["markdown"].replace("\\_", "_")
+                rec = {"image": rel, "text": text, "kind": "page", "source": "docatlas", "lang": lang}
                 jobs.append((x["image"]["src"], base / rel, rec, is_test))
                 kept += 1
             # image URLs are signed and expire, so each batch is downloaded right after it is listed
@@ -99,8 +110,30 @@ def main() -> None:
             print(f"[{lang}] listed {offset}/{d.get('num_rows_total')}, downloaded {kept - failed}", flush=True)
         write_jsonl(test_dir / "manifest.jsonl", test_recs)
         print(f"[{lang}] test: {len(test_recs)} -> {test_dir / 'manifest.jsonl'}  ({failed} failed downloads skipped)")
-    write_jsonl(train_dir / "manifest.jsonl", train_recs)
-    print(f"train: {len(train_recs)} -> {train_dir / 'manifest.jsonl'}")
+    noisy = add_noisy_copies(train_recs, train_dir, args.noisy_copies)
+    write_jsonl(train_dir / "manifest.jsonl", train_recs + noisy)
+    print(f"train: {len(train_recs)} clean + {len(noisy)} noisy -> {train_dir / 'manifest.jsonl'}")
+
+
+def add_noisy_copies(recs: list[dict], base: Path, share: float) -> list[dict]:
+    from generator.render import degrade
+
+    out = []
+    for rec in recs:
+        rng = random.Random(rec["image"])  # same noise on a re-run
+        if rng.random() >= share:
+            continue
+        level = rng.choice(["medium", "medium", "hard"])
+        rel = rec["image"].replace(".jpg", "_noisy.jpg")
+        dest = base / rel
+        if not dest.exists():
+            try:
+                degrade(load_image(base / rec["image"]), rng, level, page=True).save(dest, "JPEG", quality=92)
+            except Exception as e:  # a broken download: skip its copy
+                print(f"   noisy copy failed for {rec['image']}: {e}")
+                continue
+        out.append({**rec, "image": rel, "level": level})
+    return out
 
 
 if __name__ == "__main__":

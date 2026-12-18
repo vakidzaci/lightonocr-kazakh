@@ -1,0 +1,47 @@
+# Pilot on LightOnOCR-3-1B with Russian/English in the mix (~1-2 h on an RTX 4090). Run it before train_lora_v3.yaml.
+# Go on to the full run only if, against the v3-1B baseline:
+#   * Kazakh improves: probe_made_up Kazakh-letter recall, probe_misspelled copy rate, turkicocr_kk / real_printed CER;
+#   * Russian/English hold: docatlas_ru / docatlas_en / probe_russian CER no worse, kz-added/1k near 0;
+#   * runaways stay at the baseline's level.
+# The v2 pilot failed the last two (Russian words read 99.1% -> 96.2%, тенге -> теңге; looped on 5 of 99 pages).
+#
+# Mix: ~28k samples, about a third Russian/English (the v2 pilot had 3%).
+
+model_name: lightonai/LightOnOCR-3-1B        # v3 has no -base release; same architecture as LightOnOCR-2-1B
+output_dir: outputs/lora-v3-pilot
+mode: lora
+model_dtype: bfloat16
+lora: {r: 32, alpha: 64, dropout: 0.05, train_projector: true}
+
+data:
+  max_length: 6144             # a page is ~2,150-2,370 image tokens; 4096 cut off ~25% of DocAtlas Russian pages
+                               # (over ~3,000 chars) before their end. +~0.5 GB at batch 4 (decoder: 1024 x 28 layers)
+  train:
+    - {manifest: data/train/synthetic/manifest.jsonl, max_samples: 15000}   # kk/ru/en lines + pages (toc, tables, lists, blanks)
+    - {manifest: data/train/darmm/hard.jsonl, max_samples: 6000}
+    - {manifest: data/train/darmm/page.jsonl, max_samples: 1500}
+    - {manifest: data/train/turkicocr/manifest.jsonl, max_samples: 2000}
+    - {manifest: data/train/docatlas/manifest.jsonl, max_samples: 4000}     # real ru/en pages, clean + noisy copies
+    - {manifest: data/train/custom/manifest.jsonl, repeat: 3, optional: true}
+  val:
+    - {manifest: data/val/synthetic/manifest.jsonl, max_samples: 100}
+    - {manifest: data/val/darmm/page.jsonl, max_samples: 50}
+
+training:
+  epochs: 1
+  batch_size: 4
+  grad_accum: 4
+  lr: 1.0e-4
+  scheduler: cosine
+  warmup: 0.05
+  bf16: true
+  gradient_checkpointing: true
+  logging_steps: 10
+  eval_steps: 300
+  save_steps: 300
+  save_total_limit: 2
+  num_workers: 8
+  seed: 42
+  report_to: tensorboard
+
+hub: {push: false, repo_id: null, private: true}
