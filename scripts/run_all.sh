@@ -10,8 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh   # finds the Python that has PyTorch
 export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
-echo "==> $CONFIG on GPU $CUDA_VISIBLE_DEVICES"
 CONFIG=${1:-configs/train_lora.yaml}
+echo "==> $CONFIG on GPU $CUDA_VISIBLE_DEVICES"
 cfg() { python -c "import yaml; print(yaml.safe_load(open('$CONFIG'))$1)"; }
 BASE=$(cfg "['model_name']"); OUT=$(cfg "['output_dir']"); MODE=$(cfg "['mode']"); RUN=$(basename "$OUT")
 EVAL_LIMIT=${EVAL_LIMIT:-300}
