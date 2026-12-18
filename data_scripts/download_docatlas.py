@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
 import random
 import sys
 import time
@@ -116,25 +117,35 @@ def main() -> None:
 
 
 def add_noisy_copies(recs: list[dict], base: Path, share: float) -> list[dict]:
+    """~0.75 s per page on one core, so ~5k pages are spread over all usable CPUs (minutes, not an hour)."""
+    from generator.generate import usable_cpus
+
+    workers = max(1, usable_cpus() - 1)
+    print(f"noisy copies of {len(recs)} training pages with {workers} workers ...", flush=True)
+    jobs = [(rec, base, share) for rec in recs]
+    if workers == 1:
+        return [r for r in map(_noisy_copy, jobs) if r]
+    with multiprocessing.get_context("fork").Pool(workers) as pool:
+        return [r for r in pool.imap(_noisy_copy, jobs, chunksize=4) if r]
+
+
+def _noisy_copy(job: tuple[dict, Path, float]) -> dict | None:
     from generator.render import degrade
 
-    out = []
-    for rec in recs:
-        rng = random.Random(rec["image"])  # same noise on a re-run
-        if rng.random() >= share:
-            continue
-        level = rng.choice(["medium", "medium", "hard"])
-        rel = rec["image"].replace(".jpg", "_noisy.jpg")
-        dest = base / rel
-        if not dest.exists():
-            try:
-                degrade(load_image(base / rec["image"]), rng, level, page=True).save(dest, "JPEG", quality=92)
-            except Exception as e:  # a broken download: skip its copy
-                print(f"   noisy copy failed for {rec['image']}: {e}")
-                continue
-        out.append({**rec, "image": rel, "level": level})
-    return out
-
+    rec, base, share = job
+    rng = random.Random(rec["image"])  # same noise on a re-run
+    if rng.random() >= share:
+        return None
+    level = rng.choice(["medium", "medium", "hard"])
+    rel = rec["image"].replace(".jpg", "_noisy.jpg")
+    dest = base / rel
+    if not dest.exists():
+        try:
+            degrade(load_image(base / rec["image"]), rng, level, page=True).save(dest, "JPEG", quality=92)
+        except Exception as e:  # a broken download: skip its copy
+            print(f"   noisy copy failed for {rec['image']}: {e}", flush=True)
+            return None
+    return {**rec, "image": rel, "level": level}
 
 if __name__ == "__main__":
     main()
